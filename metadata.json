@@ -1,0 +1,6 @@
+{
+  "name": "Unconditional Love Movement",
+  "description": "A bilingual civic and cultural movement dedicated to practicing unconditional love in everyday life and community.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

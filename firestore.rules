@@ -1,0 +1,70 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedEmail() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isVerifiedEmail() && (
+        request.auth.token.email == 'djl3061@gmail.com' ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidJoinSubmission(data) {
+      return data.keys().hasAll(['name', 'email', 'phone', 'city', 'note', 'language', 'createdAt'])
+        && data.keys().hasOnly(['name', 'email', 'phone', 'city', 'note', 'language', 'createdAt'])
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.email is string
+        && data.email.size() >= 5
+        && data.email.size() <= 254
+        && data.email.matches('^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$')
+        && data.phone is string
+        && data.phone.size() <= 40
+        && data.city is string
+        && data.city.size() <= 120
+        && data.note is string
+        && data.note.size() <= 2000
+        && data.language is string
+        && (data.language == 'en' || data.language == 'zh')
+        && data.createdAt == request.time;
+    }
+
+    match /joinSubmissions/{submissionId} {
+      // Only verified admins can read, list, or delete PII submissions
+      allow get: if isValidId(submissionId) && isAdmin();
+      allow list: if isAdmin();
+      allow create: if isValidId(submissionId) && isValidJoinSubmission(incoming());
+      allow update: if false;
+      allow delete: if isValidId(submissionId) && isAdmin();
+    }
+
+    match /admins/{adminId} {
+      // Users may only check their own admin doc; writes happen only in the Firebase Console
+      allow get: if isValidId(adminId) && isSignedIn() && request.auth.uid == adminId;
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+  }
+}
